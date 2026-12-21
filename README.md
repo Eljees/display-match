@@ -24,9 +24,14 @@ The app works locally. Presets are kept in `%LOCALAPPDATA%\Display Match\presets
 
 ```powershell
 py -3 display_match.py --detect
+py -3 display_match.py --detect --json
 py -3 -m unittest discover -v
 ```
 
 `--detect` reads active display modes and brightness. It does not preview or apply an adjustment.
+
+Add `--json` to print an array with each display's `name`, `primary`, `color_mode` and
+`brightness_percent`. An unavailable brightness reading is `null`, distinct from a measured
+`0`. The JSON omits device paths and instance identifiers. Without `--json`, output stays plain text.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the local test and review workflow.

@@ -1,7 +1,12 @@
+import io
+import json
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
+import display_match
 from brightness import Brightness
 from match_state import Adjustment, BacklightAdjustment, MonitorColorAdjustment, Presets, Settings, transform
 from windows_display import Display, DisplayError
@@ -42,6 +47,35 @@ class SimulatedPanels:
 
     def write(self, screen, value):
         self.displays.levels[screen.source] = value
+
+
+class DetectTests(unittest.TestCase):
+    def run_detect(self, *args):
+        output = io.StringIO()
+        with patch.object(display_match, "WindowsDisplays") as backend, \
+                patch.object(display_match, "PanelBrightness") as panel, redirect_stdout(output):
+            backend.return_value.displays.return_value = [REFERENCE, TARGET]
+            panel.return_value.read.side_effect = [Brightness(0, 0, 100), DisplayError("missing target")]
+            self.assertEqual(display_match.main(["--detect", *args]), 0)
+        return output.getvalue()
+
+    def test_detect_json_keeps_zero_distinct_from_unavailable(self):
+        self.assertEqual(json.loads(self.run_detect("--json")), [
+            {"name": "Reference", "primary": True, "color_mode": "SDR", "brightness_percent": 0},
+            {"name": "Target", "primary": False, "color_mode": "SDR", "brightness_percent": None},
+        ])
+
+    def test_detect_keeps_text_by_default(self):
+        self.assertEqual(self.run_detect(),
+                         "ref  Reference (primary) | SDR | 0% panel brightness\n"
+                         "target  Target | SDR | missing target\n")
+
+    def test_json_requires_detect(self):
+        with patch.object(display_match, "WindowsDisplays") as backend, redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as result:
+                display_match.main(["--json"])
+            self.assertEqual(result.exception.code, 2)
+            backend.assert_not_called()
 
 
 class DisplayMatchTests(unittest.TestCase):

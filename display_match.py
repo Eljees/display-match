@@ -1,6 +1,7 @@
 """A compact Windows desk panel for comparing two displays."""
 
 import argparse
+import json
 import os
 import sys
 import time
@@ -375,19 +376,31 @@ class MatchWindow:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--detect", action="store_true", help="Read display capabilities without changing them")
+    parser.add_argument("--json", action="store_true", help="Print --detect results as JSON")
     args = parser.parse_args(argv)
+    if args.json and not args.detect:
+        parser.error("--json requires --detect")
     try:
         backend = WindowsDisplays()
         backend.enable_dpi()
         if args.detect:
             panel = PanelBrightness(backend)
+            readings = []
             for item in backend.displays():
                 color = "advanced color active" if item.advanced is True else "SDR" if item.advanced is False else "color mode unknown"
                 try:
-                    level = f"{panel.read(item).percent}% panel brightness"
+                    percent = panel.read(item).percent
+                    level = f"{percent}% panel brightness"
                 except DisplayError as error:
+                    percent = None
                     level = str(error)
-                print(f"{item.label} | {color} | {level}")
+                if args.json:
+                    readings.append({"name": item.name, "primary": item.primary,
+                                     "color_mode": color, "brightness_percent": percent})
+                else:
+                    print(f"{item.label} | {color} | {level}")
+            if args.json:
+                print(json.dumps(readings))
             return 0
         root = tk.Tk()
         MatchWindow(root, backend)
